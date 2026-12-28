@@ -1,0 +1,38 @@
+:root {
+    --markdown-editor-line-height-to-font-size: 1.5;
+}
+
+.markdown-editor {
+    width: 100%;
+    min-height: 1.4em;
+    background: rgb(212 167 44 / 8%);
+}
+
+.markdown-rendered {
+    flex: 1 1 auto;
+    min-height: 1.4em;
+    line-height: round(
+        calc(1em * var(--markdown-editor-line-height-to-font-size)),
+        1px
+    );
+}
+
+.markdown-rendered > * {
+    margin-block: 0 1lh;
+}
+
+.markdown-rendered > :last-child {
+    margin-block-end: 0;
+}
+
+.markdown-rendered p {
+    white-space: break-spaces;
+}
+
+:where(.markdown-rendered) * {
+    all: revert;
+}
+
+.markdown-rendered img {
+    max-width: 100%;
+}

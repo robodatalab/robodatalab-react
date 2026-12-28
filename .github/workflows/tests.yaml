@@ -1,0 +1,70 @@
+name: tests
+
+on:
+    pull_request:
+        branches: [main]
+    push:
+        branches: [main]
+
+jobs:
+    tests:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24
+            - run: npm ci
+            - run: npm test
+            - run: npm run build
+
+    # Bumps the package if it changed since its last version tag, tags the new
+    # version, and dispatches the publish workflow on the tag. A version whose
+    # tag does not exist yet (set by hand) is tagged and published as it is.
+    # Runs one at a time on the latest main, so each run sees the version and
+    # the tag the previous one pushed.
+    version:
+        needs: tests
+        if: github.event_name == 'push'
+        runs-on: ubuntu-latest
+        concurrency:
+            group: version
+            cancel-in-progress: false
+        permissions:
+            contents: write
+            actions: write
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: main
+                  fetch-depth: 0
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24
+            - env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  CURRENT=$(node -p "require('./package.json').version")
+                  REFS=()
+                  if git rev-parse -q --verify "refs/tags/v$CURRENT" > /dev/null; then
+                    if git diff --quiet "v$CURRENT" HEAD -- \
+                        src package.json package-lock.json tsconfig.json; then
+                      exit 0
+                    fi
+                    npm version patch --no-git-tag-version
+                    VERSION=$(node -p "require('./package.json').version")
+                    git config user.name "github-actions[bot]"
+                    git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                    git commit -am "npm version $VERSION"
+                    git pull --rebase origin main
+                    REFS+=("HEAD:main")
+                  fi
+                  VERSION=$(node -p "require('./package.json').version")
+                  git tag "v$VERSION"
+                  REFS+=("v$VERSION")
+                  git push --atomic origin "${REFS[@]}"
+                  gh workflow run npm_publish.yaml --ref "v$VERSION"
