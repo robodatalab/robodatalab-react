@@ -1,0 +1,48 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the version commit and tag
+      id-token: write # authenticate to npm through trusted publishing
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+
+      # A version that is not on npm yet is published as it is, so a minor or
+      # major release is made by setting that version in package.json.
+      # Pushes made with GITHUB_TOKEN do not trigger workflows, so the version
+      # commit does not start another release.
+      - name: Bump the patch version if the current one is already on npm
+        run: |
+          package_name="$(node -p "require('./package.json').name")"
+          package_version="$(node -p "require('./package.json').version")"
+          published_version="$(npm view "$package_name@$package_version" version || true)"
+          if [ -n "$published_version" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            npm version patch
+            git push --atomic --follow-tags origin HEAD:main
+          fi
+
+      - run: npm publish
